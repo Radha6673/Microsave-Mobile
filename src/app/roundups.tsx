@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import {
   ActivityIndicator,
   Pressable,
@@ -9,10 +9,10 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as Haptics from "expo-haptics";
 import { Coins, Zap } from "lucide-react-native";
-import { roundupsApi } from "@/lib/api";
+import { roundupsApi, type EndpointResult } from "@/lib/api";
 import { PreviewBanner } from "@/components/PreviewBanner";
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { THEME, formatDateTime, formatINR } from "@/lib/theme";
@@ -20,29 +20,50 @@ import type { RoundupConfig, RoundupEvent } from "@/types/api";
 
 const ROUND_STEPS: (10 | 20 | 50 | 100)[] = [10, 20, 50, 100];
 
+type RoundupsOverview = { config: RoundupConfig; events: RoundupEvent[] };
+
 export default function RoundupsScreen() {
+  const queryClient = useQueryClient();
   const query = useQuery({
     queryKey: ["roundups"],
     queryFn: () => roundupsApi.getOverview(),
   });
 
-  const [config, setConfig] = useState<RoundupConfig | null>(null);
-  const [events, setEvents] = useState<RoundupEvent[]>([]);
   const [simMerchant, setSimMerchant] = useState("Tea Stall UPI");
   const [simAmount, setSimAmount] = useState("43");
 
-  useEffect(() => {
-    if (query.data) {
-      setConfig(query.data.data.config);
-      setEvents(query.data.data.events);
-    }
-  }, [query.data]);
+  const config = query.data?.data.config ?? null;
+  const events = query.data?.data.events ?? [];
 
   const updateMutation = useMutation({
     mutationFn: (patch: Partial<RoundupConfig>) =>
       roundupsApi.updateConfig(patch),
+    onMutate: (patch) => {
+      queryClient.setQueryData<EndpointResult<RoundupsOverview>>(
+        ["roundups"],
+        (prev) =>
+          prev
+            ? {
+                ...prev,
+                data: {
+                  ...prev.data,
+                  config: { ...prev.data.config, ...patch },
+                },
+              }
+            : prev
+      );
+    },
     onSuccess: (res) => {
-      setConfig(res.data);
+      queryClient.setQueryData<EndpointResult<RoundupsOverview>>(
+        ["roundups"],
+        (prev) =>
+          prev
+            ? {
+                live: res.live,
+                data: { ...prev.data, config: res.data },
+              }
+            : prev
+      );
       Haptics.selectionAsync().catch(() => {});
     },
   });
@@ -54,15 +75,24 @@ export default function RoundupsScreen() {
         simMerchant.trim() || "UPI Merchant"
       ),
     onSuccess: (res) => {
-      setEvents((prev) => [res.data, ...prev]);
-      setConfig((prev) =>
-        prev
-          ? {
-              ...prev,
-              todayRoundedUp: prev.todayRoundedUp + res.data.roundupAmount,
-              totalRoundedUp: prev.totalRoundedUp + res.data.roundupAmount,
-            }
-          : prev
+      queryClient.setQueryData<EndpointResult<RoundupsOverview>>(
+        ["roundups"],
+        (prev) =>
+          prev
+            ? {
+                live: res.live,
+                data: {
+                  config: {
+                    ...prev.data.config,
+                    todayRoundedUp:
+                      prev.data.config.todayRoundedUp + res.data.roundupAmount,
+                    totalRoundedUp:
+                      prev.data.config.totalRoundedUp + res.data.roundupAmount,
+                  },
+                  events: [res.data, ...prev.data.events],
+                },
+              }
+            : prev
       );
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(
         () => {}
@@ -125,10 +155,7 @@ export default function RoundupsScreen() {
                 </View>
                 <Switch
                   value={config.enabled}
-                  onValueChange={(enabled) => {
-                    setConfig({ ...config, enabled });
-                    updateMutation.mutate({ enabled });
-                  }}
+                  onValueChange={(enabled) => updateMutation.mutate({ enabled })}
                   trackColor={{ false: "#CBD5E1", true: THEME.teal }}
                   thumbColor="#FFFFFF"
                 />
@@ -143,10 +170,7 @@ export default function RoundupsScreen() {
                   return (
                     <Pressable
                       key={step}
-                      onPress={() => {
-                        setConfig({ ...config, stepAmount: step });
-                        updateMutation.mutate({ stepAmount: step });
-                      }}
+                      onPress={() => updateMutation.mutate({ stepAmount: step })}
                       className={`flex-1 items-center rounded-xl border py-2.5 ${
                         selected
                           ? "border-teal bg-teal-soft"

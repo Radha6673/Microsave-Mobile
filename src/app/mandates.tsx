@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import {
   ActivityIndicator,
   Pressable,
@@ -8,31 +8,29 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as Haptics from "expo-haptics";
 import { CalendarClock, Pause, Play, Plus } from "lucide-react-native";
-import { mandatesApi } from "@/lib/api";
+import { mandatesApi, type EndpointResult } from "@/lib/api";
 import { PreviewBanner } from "@/components/PreviewBanner";
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { THEME, formatINR, formatShortDate } from "@/lib/theme";
 import type { Mandate } from "@/types/api";
 
 export default function MandatesScreen() {
+  const queryClient = useQueryClient();
   const query = useQuery({
     queryKey: ["mandates"],
     queryFn: () => mandatesApi.list(),
   });
 
-  const [mandates, setMandates] = useState<Mandate[]>([]);
   const [upiId, setUpiId] = useState("saver@okicici");
   const [amount, setAmount] = useState("20");
   const [frequency, setFrequency] = useState<"daily" | "weekly" | "monthly">(
     "daily"
   );
 
-  useEffect(() => {
-    if (query.data) setMandates(query.data.data);
-  }, [query.data]);
+  const mandates = query.data?.data ?? [];
 
   const createMutation = useMutation({
     mutationFn: () =>
@@ -42,7 +40,13 @@ export default function MandatesScreen() {
         frequency,
       }),
     onSuccess: (res) => {
-      setMandates((prev) => [res.data, ...prev]);
+      queryClient.setQueryData<EndpointResult<Mandate[]>>(
+        ["mandates"],
+        (prev) => ({
+          live: res.live,
+          data: [res.data, ...(prev?.data ?? [])],
+        })
+      );
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(
         () => {}
       );
@@ -58,10 +62,17 @@ export default function MandatesScreen() {
       nextStatus: "active" | "paused";
     }) => mandatesApi.toggleStatus(id, nextStatus),
     onSuccess: (_, vars) => {
-      setMandates((prev) =>
-        prev.map((m) =>
-          m.id === vars.id ? { ...m, status: vars.nextStatus } : m
-        )
+      queryClient.setQueryData<EndpointResult<Mandate[]>>(
+        ["mandates"],
+        (prev) =>
+          prev
+            ? {
+                ...prev,
+                data: prev.data.map((m) =>
+                  m.id === vars.id ? { ...m, status: vars.nextStatus } : m
+                ),
+              }
+            : prev
       );
       Haptics.selectionAsync().catch(() => {});
     },

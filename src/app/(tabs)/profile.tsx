@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -31,26 +31,23 @@ export default function ProfileScreen() {
   const router = useRouter();
   const { user, setUserLocal, logout } = useAuth();
 
-  const [name, setName] = useState(user?.name ?? "");
-  const [language, setLanguage] = useState<"en" | "hi">(
-    user?.language === "hi" ? "hi" : "en"
-  );
-  const [reminderEnabled, setReminderEnabled] = useState(
-    user?.reminder?.enabled ?? true
-  );
-  const [reminderTime, setReminderTime] = useState(
-    user?.reminder?.time ?? "20:00"
+  const [nameDraft, setNameDraft] = useState<string | null>(null);
+  const [languageDraft, setLanguageDraft] = useState<"en" | "hi" | null>(null);
+  const [reminderEnabledDraft, setReminderEnabledDraft] = useState<
+    boolean | null
+  >(null);
+  const [reminderTimeDraft, setReminderTimeDraft] = useState<string | null>(
+    null
   );
   const [pushStatusMsg, setPushStatusMsg] = useState<string | null>(null);
   const [saveFeedback, setSaveFeedback] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (!user) return;
-    setName(user.name);
-    setLanguage(user.language === "hi" ? "hi" : "en");
-    setReminderEnabled(user.reminder?.enabled ?? true);
-    setReminderTime(user.reminder?.time ?? "20:00");
-  }, [user]);
+  const name = nameDraft ?? user?.name ?? "";
+  const language: "en" | "hi" =
+    languageDraft ?? (user?.language === "hi" ? "hi" : "en");
+  const reminderEnabled =
+    reminderEnabledDraft ?? user?.reminder?.enabled ?? true;
+  const reminderTime = reminderTimeDraft ?? user?.reminder?.time ?? "20:00";
 
   const updateMutation = useMutation({
     mutationFn: () =>
@@ -69,6 +66,10 @@ export default function ProfileScreen() {
       }),
     onSuccess: async (res) => {
       setUserLocal(res.user);
+      setNameDraft(null);
+      setLanguageDraft(null);
+      setReminderEnabledDraft(null);
+      setReminderTimeDraft(null);
       await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       setSaveFeedback("Profile & reminder settings saved!");
       setTimeout(() => setSaveFeedback(null), 3000);
@@ -111,7 +112,10 @@ export default function ProfileScreen() {
 
   return (
     <SafeAreaView className="flex-1 bg-surface" edges={["top"]}>
-      <ScreenHeader title="Profile & Settings" subtitle="Account & daily nudges" />
+      <ScreenHeader
+        title="Profile & Settings"
+        subtitle="Account & daily nudges"
+      />
 
       <ScrollView
         className="flex-1 px-4"
@@ -155,7 +159,7 @@ export default function ProfileScreen() {
           </Text>
           <TextInput
             value={name}
-            onChangeText={setName}
+            onChangeText={setNameDraft}
             placeholder="Your name"
             placeholderTextColor="#94A3B8"
             className="mt-1.5 rounded-xl border border-border bg-surface px-3.5 py-3 text-sm font-semibold text-ink"
@@ -175,7 +179,7 @@ export default function ProfileScreen() {
               ).map((lang) => (
                 <Pressable
                   key={lang.code}
-                  onPress={() => setLanguage(lang.code)}
+                  onPress={() => setLanguageDraft(lang.code)}
                   className={`rounded-xl px-3 py-1.5 ${
                     language === lang.code
                       ? "bg-navy"
@@ -210,7 +214,7 @@ export default function ProfileScreen() {
             </View>
             <Switch
               value={reminderEnabled}
-              onValueChange={setReminderEnabled}
+              onValueChange={setReminderEnabledDraft}
               trackColor={{ false: "#CBD5E1", true: THEME.teal }}
               thumbColor="#FFFFFF"
             />
@@ -223,7 +227,7 @@ export default function ProfileScreen() {
             {["09:00", "13:00", "20:00", "21:30"].map((slot) => (
               <Pressable
                 key={slot}
-                onPress={() => setReminderTime(slot)}
+                onPress={() => setReminderTimeDraft(slot)}
                 className={`flex-1 items-center rounded-xl border py-2 ${
                   reminderTime === slot
                     ? "border-teal bg-teal-soft"
