@@ -25,6 +25,7 @@ import {
 } from "lucide-react-native";
 import { dashboardApi, profileApi, savingsApi, ApiError } from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
+import { useTranslation } from "@/hooks/useTranslation";
 import { GoalCard } from "@/components/GoalCard";
 import { TransactionRow } from "@/components/TransactionRow";
 import { THEME, formatINR } from "@/lib/theme";
@@ -35,6 +36,7 @@ export default function HomeDashboardScreen() {
   const router = useRouter();
   const queryClient = useQueryClient();
   const { user } = useAuth();
+  const { t } = useTranslation();
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [activeQuickAmount, setActiveQuickAmount] = useState<number | null>(
     null
@@ -107,10 +109,10 @@ export default function HomeDashboardScreen() {
         <View className="flex-row items-center justify-between px-4 pb-3 pt-2">
           <View className="flex-1 pr-3">
             <Text className="text-xs font-semibold uppercase tracking-wider text-teal">
-              Namaste, {user?.name?.split(" ")[0] ?? "Saver"}
+              {t("greetingPrefix")}, {user?.name?.split(" ")[0] ?? "Saver"}
             </Text>
             <Text className="text-xl font-extrabold text-navy">
-              MicroSave Vault
+              {t("vaultTitle")}
             </Text>
           </View>
 
@@ -180,13 +182,13 @@ export default function HomeDashboardScreen() {
               <View className="flex-row items-start justify-between">
                 <View>
                   <Text className="text-xs font-semibold uppercase tracking-wider text-white/70">
-                    Total Micro-Savings
+                    {t("totalMicroSavings")}
                   </Text>
                   <Text className="mt-1 text-4xl font-extrabold text-white">
                     {formatINR(data.totalSaved)}
                   </Text>
                   <Text className="mt-1 text-xs font-medium text-teal-soft">
-                    Saved today: {formatINR(data.todaySaved)}
+                    {t("savedToday")}: {formatINR(data.todaySaved)}
                   </Text>
                 </View>
 
@@ -237,7 +239,9 @@ export default function HomeDashboardScreen() {
                   className="min-h-[46px] flex-1 flex-row items-center justify-center gap-1.5 rounded-2xl bg-teal py-2.5 active:opacity-90"
                 >
                   <ArrowDownLeft size={17} color="#FFFFFF" />
-                  <Text className="text-sm font-bold text-white">Add Money</Text>
+                  <Text className="text-sm font-bold text-white">
+                    {t("addMoney")}
+                  </Text>
                 </Pressable>
                 <Pressable
                   onPress={() =>
@@ -249,7 +253,9 @@ export default function HomeDashboardScreen() {
                   className="min-h-[46px] flex-1 flex-row items-center justify-center gap-1.5 rounded-2xl bg-white/15 py-2.5 active:opacity-90"
                 >
                   <ArrowUpRight size={17} color="#FFFFFF" />
-                  <Text className="text-sm font-bold text-white">Withdraw</Text>
+                  <Text className="text-sm font-bold text-white">
+                    {t("withdraw")}
+                  </Text>
                 </Pressable>
               </View>
             </View>
@@ -260,11 +266,11 @@ export default function HomeDashboardScreen() {
                 <View className="flex-row items-center gap-2">
                   <Wallet size={16} color={THEME.teal} />
                   <Text className="text-sm font-extrabold text-navy">
-                    1-Tap Daily Save
+                    {t("oneTapDailySave")}
                   </Text>
                 </View>
                 <Text className="text-[11px] font-medium text-ink-muted">
-                  Instant deposit
+                  {t("instantDeposit")}
                 </Text>
               </View>
 
@@ -322,13 +328,15 @@ export default function HomeDashboardScreen() {
             <View className="mt-6">
               <View className="mb-3 flex-row items-center justify-between">
                 <Text className="text-base font-extrabold text-navy">
-                  Your Savings Goals
+                  {t("yourSavingsGoals")}
                 </Text>
                 <Pressable
                   onPress={() => router.push("/(tabs)/goals")}
                   className="flex-row items-center gap-0.5"
                 >
-                  <Text className="text-xs font-bold text-teal">Manage</Text>
+                  <Text className="text-xs font-bold text-teal">
+                    {t("manage")}
+                  </Text>
                   <ChevronRight size={14} color={THEME.teal} />
                 </Pressable>
               </View>
@@ -375,7 +383,7 @@ export default function HomeDashboardScreen() {
                 <Award size={20} color={THEME.goldDark} />
                 <View>
                   <Text className="text-sm font-extrabold text-navy">
-                    {data.unlockedMilestonesCount} Milestones Unlocked
+                    {data.unlockedMilestonesCount} {t("milestonesUnlocked")}
                   </Text>
                   <Text className="text-xs text-ink-secondary">
                     Tap to view badges & streak rewards
@@ -389,13 +397,15 @@ export default function HomeDashboardScreen() {
             <View className="mt-6 rounded-2xl border border-border bg-white p-4">
               <View className="mb-1 flex-row items-center justify-between">
                 <Text className="text-base font-extrabold text-navy">
-                  Recent Activity
+                  {t("recentActivity")}
                 </Text>
                 <Pressable
                   onPress={() => router.push("/(tabs)/activity")}
                   className="flex-row items-center gap-0.5"
                 >
-                  <Text className="text-xs font-bold text-teal">See All</Text>
+                  <Text className="text-xs font-bold text-teal">
+                    {t("seeAll")}
+                  </Text>
                   <ChevronRight size={14} color={THEME.teal} />
                 </Pressable>
               </View>

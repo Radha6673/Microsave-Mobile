@@ -5,6 +5,7 @@ const KEYS = {
   accessToken: "microsave_access_token",
   refreshToken: "microsave_refresh_token",
   user: "microsave_user",
+  apiBaseUrl: "microsave_api_base_url",
 } as const;
 
 async function setItem(key: string, value: string): Promise<void> {
@@ -68,5 +69,15 @@ export const tokenStorage = {
       deleteItem(KEYS.refreshToken),
       deleteItem(KEYS.user),
     ]);
+  },
+  async getApiBaseUrl() {
+    return getItem(KEYS.apiBaseUrl);
+  },
+  async saveApiBaseUrl(url: string | null) {
+    if (!url) {
+      await deleteItem(KEYS.apiBaseUrl);
+      return;
+    }
+    await setItem(KEYS.apiBaseUrl, url);
   },
 };

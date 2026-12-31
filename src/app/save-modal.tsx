@@ -1,7 +1,6 @@
 import React, { useState } from "react";
 import {
   ActivityIndicator,
-  Linking,
   Pressable,
   ScrollView,
   Text,
@@ -24,8 +23,14 @@ import {
   paymentsApi,
   savingsApi,
   ApiError,
-  isRouteUnavailableError,
 } from "@/lib/api";
+import {
+  UPI_APP_OPTIONS,
+  buildUpiUrl,
+  launchUpiIntent,
+  type UpiAppId,
+} from "@/lib/upi";
+import { useTranslation } from "@/hooks/useTranslation";
 import { THEME, formatINR } from "@/lib/theme";
 
 const AMOUNT_PRESETS = [10, 20, 50, 100, 500] as const;
@@ -33,6 +38,7 @@ const AMOUNT_PRESETS = [10, 20, 50, 100, 500] as const;
 export default function SaveModalScreen() {
   const router = useRouter();
   const queryClient = useQueryClient();
+  const { t } = useTranslation();
   const params = useLocalSearchParams<{ mode?: string; goalId?: string }>();
 
   const [mode, setMode] = useState<"deposit" | "withdraw">(
@@ -43,6 +49,8 @@ export default function SaveModalScreen() {
     params.goalId ?? null
   );
   const [paymentRail, setPaymentRail] = useState<"instant" | "upi">("instant");
+  const [upiAppId, setUpiAppId] = useState<UpiAppId>("any");
+  const [upiNote, setUpiNote] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
@@ -66,23 +74,30 @@ export default function SaveModalScreen() {
       }
 
       if (paymentRail === "upi") {
-        const order = await paymentsApi.initiateUpi(amount, selectedGoalId);
-        if (order.data.upiIntentUrl) {
-          Linking.canOpenURL(order.data.upiIntentUrl)
-            .then((supported) => {
-              if (supported && order.data.upiIntentUrl) {
-                Linking.openURL(order.data.upiIntentUrl).catch(() => {});
-              }
-            })
-            .catch(() => {});
+        const { order } = await paymentsApi.createUpiOrder(
+          amount,
+          selectedGoalId
+        );
+        const intentUrl =
+          upiAppId === "any" && order.upiIntentUrl
+            ? order.upiIntentUrl
+            : buildUpiUrl({
+                vpa: "microsave@okaxis",
+                amount,
+                orderId: order.orderId,
+                appId: upiAppId,
+              });
+        const launchRes = await launchUpiIntent(intentUrl);
+        if (!launchRes.launched && launchRes.reason) {
+          setUpiNote(launchRes.reason);
         }
-        await paymentsApi.verifyUpi(order.data.orderId);
+        return paymentsApi.verifyUpiOrder({ orderId: order.orderId });
       }
 
       return savingsApi.deposit({
         amount,
         goalId: selectedGoalId,
-        source: paymentRail === "upi" ? "upi" : "quick_save",
+        source: "quick_save",
       });
     },
     onSuccess: async () => {
@@ -101,12 +116,6 @@ export default function SaveModalScreen() {
       ]);
     },
     onError: (err) => {
-      if (isRouteUnavailableError(err) && mode === "withdraw") {
-        setError(
-          "Withdrawals endpoint (/savings/withdraw) is scheduled for the next backend release."
-        );
-        return;
-      }
       setError(
         err instanceof ApiError || err instanceof Error
           ? err.message
@@ -121,7 +130,7 @@ export default function SaveModalScreen() {
     <SafeAreaView className="flex-1 bg-surface" edges={["top", "bottom"]}>
       <View className="flex-row items-center justify-between px-5 pb-2 pt-3">
         <Text className="text-xl font-extrabold text-navy">
-          {mode === "deposit" ? "Save Money" : "Withdraw Savings"}
+          {mode === "deposit" ? t("saveMoneyTitle") : t("withdrawMoneyTitle")}
         </Text>
         <Pressable
           onPress={() => router.back()}
@@ -153,7 +162,7 @@ export default function SaveModalScreen() {
                 mode === "deposit" ? "text-white" : "text-ink-secondary"
               }`}
             >
-              Deposit
+              {t("depositTab")}
             </Text>
           </Pressable>
           <Pressable
@@ -171,7 +180,7 @@ export default function SaveModalScreen() {
                 mode === "withdraw" ? "text-white" : "text-ink-secondary"
               }`}
             >
-              Withdraw
+              {t("withdrawTab")}
             </Text>
           </Pressable>
         </View>
@@ -353,6 +362,44 @@ export default function SaveModalScreen() {
                     </View>
                   </Pressable>
                 </View>
+
+                {paymentRail === "upi" ? (
+                  <View className="mt-3">
+                    <ScrollView
+                      horizontal
+                      showsHorizontalScrollIndicator={false}
+                      contentContainerStyle={{ gap: 8 }}
+                    >
+                      {UPI_APP_OPTIONS.map((opt) => {
+                        const selected = upiAppId === opt.id;
+                        return (
+                          <Pressable
+                            key={opt.id}
+                            onPress={() => setUpiAppId(opt.id)}
+                            className={`rounded-xl border px-3 py-2 ${
+                              selected
+                                ? "border-navy bg-navy"
+                                : "border-border bg-white"
+                            }`}
+                          >
+                            <Text
+                              className={`text-xs font-bold ${
+                                selected ? "text-white" : "text-ink-secondary"
+                              }`}
+                            >
+                              {opt.label}
+                            </Text>
+                          </Pressable>
+                        );
+                      })}
+                    </ScrollView>
+                    {upiNote ? (
+                      <Text className="mt-2 text-[11px] text-ink-muted">
+                        {upiNote}
+                      </Text>
+                    ) : null}
+                  </View>
+                ) : null}
               </View>
             ) : null}
 

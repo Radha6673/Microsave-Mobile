@@ -8,6 +8,7 @@ import React, {
 } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { authApi, profileApi, setOnUnauthorized } from "@/lib/api";
+import { setApiBaseUrl } from "@/lib/config";
 import { tokenStorage } from "@/lib/storage";
 import type { AuthResponse, User } from "@/types/api";
 
@@ -58,11 +59,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     let active = true;
     (async () => {
       try {
-        const [token, cachedUser] = await Promise.all([
+        const [savedApiUrl, token, cachedUser] = await Promise.all([
+          tokenStorage.getApiBaseUrl(),
           tokenStorage.getAccessToken(),
           tokenStorage.getUserJson(),
         ]);
         if (!active) return;
+        if (savedApiUrl) {
+          setApiBaseUrl(savedApiUrl);
+        }
 
         if (token && cachedUser) {
           setUser(JSON.parse(cachedUser) as User);

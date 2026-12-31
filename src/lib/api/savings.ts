@@ -4,6 +4,7 @@ import type {
   SavingsHistoryResponse,
   SavingsTransaction,
   WithdrawPayload,
+  WithdrawResponse,
 } from "@/types/api";
 
 export const savingsApi = {
@@ -19,11 +20,7 @@ export const savingsApi = {
   },
 
   withdraw(payload: WithdrawPayload) {
-    return apiRequest<{
-      transaction?: SavingsTransaction;
-      totalSaved?: number;
-      message?: string;
-    }>("/savings/withdraw", {
+    return apiRequest<WithdrawResponse>("/savings/withdraw", {
       method: "POST",
       body: payload,
     });

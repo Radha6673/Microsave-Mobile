@@ -8,9 +8,11 @@ import {
   Target,
   User as UserIcon,
 } from "lucide-react-native";
+import { useTranslation } from "@/hooks/useTranslation";
 import { THEME } from "@/lib/theme";
 
 export default function TabsLayout() {
+  const { t } = useTranslation();
   const triggerTabHaptic = () => {
     Haptics.selectionAsync().catch(() => {});
   };
@@ -41,14 +43,14 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="index"
         options={{
-          title: "Home",
+          title: t("tabHome"),
           tabBarIcon: ({ color, size }) => <Home size={size - 2} color={color} />,
         }}
       />
       <Tabs.Screen
         name="goals"
         options={{
-          title: "Goals",
+          title: t("tabGoals"),
           tabBarIcon: ({ color, size }) => (
             <Target size={size - 2} color={color} />
           ),
@@ -57,7 +59,7 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="grow"
         options={{
-          title: "Grow",
+          title: t("tabGrow"),
           tabBarIcon: ({ color, size }) => (
             <Sparkles size={size - 2} color={color} />
           ),
@@ -66,7 +68,7 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="activity"
         options={{
-          title: "Activity",
+          title: t("tabActivity"),
           tabBarIcon: ({ color, size }) => (
             <Activity size={size - 2} color={color} />
           ),
@@ -75,7 +77,7 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="profile"
         options={{
-          title: "Profile",
+          title: t("tabProfile"),
           tabBarIcon: ({ color, size }) => (
             <UserIcon size={size - 2} color={color} />
           ),

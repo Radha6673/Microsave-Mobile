@@ -1,11 +1,16 @@
 import "../../global.css";
 import React, { useEffect } from "react";
 import { Stack, useRouter, useSegments } from "expo-router";
+import * as SplashScreen from "expo-splash-screen";
+import * as WebBrowser from "expo-web-browser";
 import { StatusBar } from "expo-status-bar";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { AuthProvider, useAuth } from "@/context/AuthContext";
 import { THEME } from "@/lib/theme";
+
+SplashScreen.preventAutoHideAsync().catch(() => {});
+WebBrowser.maybeCompleteAuthSession();
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -23,9 +28,12 @@ function RootNavigator() {
 
   useEffect(() => {
     if (!isHydrated) return;
+    SplashScreen.hideAsync().catch(() => {});
 
     const inAuthGroup = segments[0] === "(auth)";
-    if (!isAuthenticated && !inAuthGroup) {
+    const inDiagnostics = segments[0] === "diagnostics";
+    const inAuthCallback = segments[0] === "auth-callback";
+    if (!isAuthenticated && !inAuthGroup && !inDiagnostics && !inAuthCallback) {
       router.replace("/(auth)/login");
     } else if (isAuthenticated && inAuthGroup) {
       router.replace("/(tabs)");
@@ -51,6 +59,8 @@ function RootNavigator() {
       <Stack.Screen name="mandates" />
       <Stack.Screen name="holdings" />
       <Stack.Screen name="referrals" />
+      <Stack.Screen name="diagnostics" />
+      <Stack.Screen name="auth-callback" />
     </Stack>
   );
 }

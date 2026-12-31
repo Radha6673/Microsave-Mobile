@@ -1,4 +1,5 @@
-import { API_BASE_URL } from "@/lib/config";
+import { Platform } from "react-native";
+import { getApiBaseUrl } from "@/lib/config";
 import { tokenStorage } from "@/lib/storage";
 import type { AuthResponse } from "@/types/api";
 
@@ -32,7 +33,7 @@ async function performRefresh(): Promise<string | null> {
       const refreshToken = await tokenStorage.getRefreshToken();
       if (!refreshToken) return null;
 
-      const res = await fetch(`${API_BASE_URL}/auth/refresh`, {
+      const res = await fetch(`${getApiBaseUrl()}/auth/refresh`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ refreshToken }),
@@ -96,8 +97,9 @@ export async function apiRequest<T>(
   const timer = setTimeout(() => controller.abort(), timeoutMs);
 
   let response: Response;
+  const baseUrl = getApiBaseUrl();
   try {
-    response = await fetch(`${API_BASE_URL}${path}`, {
+    response = await fetch(`${baseUrl}${path}`, {
       method,
       headers,
       body: body !== undefined ? JSON.stringify(body) : undefined,
@@ -109,13 +111,22 @@ export async function apiRequest<T>(
       throw new ApiError(
         408,
         "TIMEOUT",
-        "Server is waking up or taking too long. Please try again."
+        `Server at ${baseUrl} is waking up or taking too long. Please try again.`
+      );
+    }
+    if (Platform.OS === "web") {
+      const origin =
+        typeof window !== "undefined" ? window.location.origin : "browser";
+      throw new ApiError(
+        0,
+        "NETWORK_ERROR",
+        `Cannot reach ${baseUrl}. Server may be offline or blocking CORS for ${origin}. Allow this origin on the backend or test on Expo Go.`
       );
     }
     throw new ApiError(
       0,
       "NETWORK_ERROR",
-      "Unable to reach MicroSave server. Check your internet connection."
+      `Unable to reach ${baseUrl}. Check your internet or local Wi-Fi server.`
     );
   } finally {
     clearTimeout(timer);

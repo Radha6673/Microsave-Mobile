@@ -15,6 +15,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as Haptics from "expo-haptics";
 import { Plus, Target, X } from "lucide-react-native";
 import { goalsApi, ApiError } from "@/lib/api";
+import { useTranslation } from "@/hooks/useTranslation";
 import { GoalCard } from "@/components/GoalCard";
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { THEME, formatINR } from "@/lib/theme";
@@ -30,6 +31,7 @@ const GOAL_TEMPLATES = [
 export default function GoalsScreen() {
   const router = useRouter();
   const queryClient = useQueryClient();
+  const { t } = useTranslation();
 
   const [filter, setFilter] = useState<"all" | "active" | "completed">("all");
   const [modalOpen, setModalOpen] = useState(false);
@@ -99,15 +101,17 @@ export default function GoalsScreen() {
   return (
     <SafeAreaView className="flex-1 bg-surface" edges={["top"]}>
       <ScreenHeader
-        title="Savings Goals"
-        subtitle="Track milestones & projected dates"
+        title={t("goalsTitle")}
+        subtitle={t("goalsSubtitle")}
         rightSlot={
           <Pressable
             onPress={() => setModalOpen(true)}
             className="flex-row items-center gap-1 rounded-xl bg-teal px-3.5 py-2.5 active:opacity-90"
           >
             <Plus size={16} color="#FFFFFF" />
-            <Text className="text-xs font-bold text-white">New Goal</Text>
+            <Text className="text-xs font-bold text-white">
+              {t("newGoal")}
+            </Text>
           </Pressable>
         }
       />

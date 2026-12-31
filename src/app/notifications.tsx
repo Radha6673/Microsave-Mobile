@@ -29,6 +29,13 @@ export default function NotificationsScreen() {
     },
   });
 
+  const markAllMutation = useMutation({
+    mutationFn: () => profileApi.markAllNotificationsRead(),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["notifications"] });
+    },
+  });
+
   const notifications = query.data?.notifications ?? [];
 
   return (
@@ -37,6 +44,19 @@ export default function NotificationsScreen() {
         title="Notifications"
         subtitle={`${query.data?.unreadCount ?? 0} unread alerts`}
         showBack
+        rightSlot={
+          (query.data?.unreadCount ?? 0) > 0 ? (
+            <Pressable
+              onPress={() => markAllMutation.mutate()}
+              disabled={markAllMutation.isPending}
+              className="rounded-xl border border-border bg-white px-3 py-2"
+            >
+              <Text className="text-xs font-bold text-navy">
+                Mark all read
+              </Text>
+            </Pressable>
+          ) : null
+        }
       />
 
       <ScrollView

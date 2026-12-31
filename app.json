@@ -35,13 +35,32 @@
         {
           "color": "#0B3C5D"
         }
-      ]
+      ],
+      "./plugins/withUpiQueries",
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#0B3C5D",
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 200
+        }
+      ],
+      "expo-web-browser"
     ],
     "experiments": {
       "typedRoutes": true
     },
     "extra": {
-      "apiBaseUrl": "https://micro-savings-izyl.onrender.com/api"
-    }
+      "apiBaseUrl": "https://micro-savings-izyl.onrender.com/api",
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "034aedb6-09d0-47a7-bcd0-aaa19cdd5bf1"
+      }
+    },
+    "owner": "radha_devloper"
   }
 }

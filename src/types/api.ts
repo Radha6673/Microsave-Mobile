@@ -58,7 +58,7 @@ export interface Goal {
   isDefault: boolean;
   projectedDate: string | null;
   deadline: string | null;
-  status: "active" | "completed" | "paused" | string;
+  status: "active" | "completed" | "paused" | "archived" | string;
   createdAt: string;
   updatedAt: string;
 }
@@ -138,6 +138,13 @@ export interface WithdrawPayload {
   amount: number;
   goalId?: string | null;
   reason?: string;
+  idempotencyKey?: string;
+}
+
+export interface WithdrawResponse {
+  transaction: SavingsTransaction;
+  goal: Goal | null;
+  totalSaved: number;
 }
 
 export interface CreateGoalPayload {
@@ -155,58 +162,224 @@ export interface UpdateMePayload {
   reminder?: Partial<ReminderSettings>;
 }
 
-// Phase 2 / Extended Endpoint Types
-export interface RoundupConfig {
-  enabled: boolean;
-  stepAmount: 10 | 20 | 50 | 100;
-  dailyCap: number;
-  goalId: string | null;
-  todayRoundedUp: number;
-  totalRoundedUp: number;
-}
-
-export interface RoundupEvent {
+// Round-Ups (roundupRoutes.js)
+export interface RoundupSpendEvent {
   id: string;
   merchant: string;
-  spentAmount: number;
+  spendAmount: number;
   roundupAmount: number;
-  status: "swept" | "pending";
+  swept: boolean;
   createdAt: string;
 }
 
-export interface UpiOrderResponse {
-  orderId: string;
-  amount: number;
-  upiIntentUrl?: string;
-  status: "created" | "pending" | "completed" | "failed";
+export interface RoundupState {
+  enabled: boolean;
+  roundTo: 10 | 50 | 100;
+  sweepThreshold: number;
+  autoSweep: boolean;
+  defaultGoalId: string | null;
+  pendingAmount: number;
+  pendingCount: number;
+  lastSweptAt: string | null;
+  recentSpends: RoundupSpendEvent[];
 }
+
+export interface RoundupSweep {
+  id: string;
+  amount: number;
+  goalId?: string | null;
+  createdAt: string;
+}
+
+export interface RoundupsResponse {
+  roundup: RoundupState;
+  sweeps: RoundupSweep[];
+}
+
+export interface RoundupSimulateResponse {
+  spendAmount: number;
+  roundupAmount: number;
+  autoSwept: boolean;
+  roundup: RoundupState;
+  sweep?: RoundupSweep;
+  transaction?: SavingsTransaction;
+  goal?: Goal | null;
+  streak?: SavingsStreak;
+  totalSaved?: number;
+  level?: SavingsLevel;
+  newlyUnlocked?: Milestone[];
+}
+
+export interface RoundupSweepResponse {
+  sweep: RoundupSweep;
+  transaction: SavingsTransaction;
+  goal: Goal | null;
+  roundup: RoundupState;
+  streak: SavingsStreak;
+  totalSaved: number;
+  level: SavingsLevel;
+  newlyUnlocked?: Milestone[];
+}
+
+// UPI Payments (paymentRoutes.js)
+export interface PaymentConfigResponse {
+  provider: "simulated" | "razorpay" | string;
+  keyId: string | null;
+}
+
+export interface UpiOrder {
+  id: string;
+  orderId: string;
+  provider: string;
+  amount: number;
+  currency: string;
+  purpose: string;
+  goalId: string | null;
+  upiIntentUrl: string | null;
+  qrDataUrl: string | null;
+  keyId: string | null;
+  status: string;
+  createdAt: string;
+}
+
+export interface UpiVerifyResponse {
+  order: UpiOrder;
+  transaction: SavingsTransaction;
+  goal: Goal | null;
+  streak: SavingsStreak;
+  totalSaved: number;
+  level: SavingsLevel;
+  newlyUnlocked?: Milestone[];
+}
+
+// UPI AutoPay Mandates (mandateRoutes.js)
+export type MandateFrequency =
+  | "daily"
+  | "weekly"
+  | "monthly"
+  | "as_presented";
 
 export interface Mandate {
   id: string;
+  mandateId: string;
+  provider: string;
   upiId: string;
-  amount: number;
-  frequency: "daily" | "weekly" | "monthly";
-  status: "active" | "paused" | "revoked" | "pending";
-  nextDebitAt: string | null;
-  goalTitle?: string | null;
+  maxAmount: number;
+  frequency: MandateFrequency;
+  goalId: string | null;
+  goalTitle: string | null;
+  status: "pending" | "active" | "paused" | "cancelled" | string;
+  consentedAt: string | null;
+  authorizedAt: string | null;
+  pausedAt: string | null;
+  cancelledAt: string | null;
+  lastDebitedAt: string | null;
+  totalDebited: number;
+  createdAt: string;
 }
 
-export interface Holding {
+export interface MandateDebitResponse {
+  mandate: Mandate;
+  transaction: SavingsTransaction;
+  goal: Goal | null;
+  streak: SavingsStreak;
+  totalSaved: number;
+  level: SavingsLevel;
+  newlyUnlocked?: Milestone[];
+}
+
+// Holdings & KYC (holdingRoutes.js)
+export type HoldingAssetId = "gold_mf" | "gold_digital";
+
+export interface HoldingAssetQuote {
+  asset: string;
+  quoteId: string;
+  buyPrice: number;
+  sellPrice: number;
+  gstRate: number;
+  currency: string;
+  expiresAt: string;
+}
+
+export interface HoldingAssetOption {
+  asset: HoldingAssetId | string;
+  partner?: string;
+  schemeName?: string;
+  unitLabel?: string;
+  currentPrice?: number;
+  minAmount?: number;
+  regulated?: boolean;
+  regulationLabel?: string;
+  gstRate?: number;
+  riskDisclosure?: string | null;
+  quote?: HoldingAssetQuote;
+}
+
+export interface HoldingItem {
   id: string;
-  assetType: "digital_gold" | "micro_fd" | "liquid_vault" | string;
-  title: string;
+  asset: HoldingAssetId | string;
+  partner: string;
+  schemeName: string;
+  unitLabel: string;
+  units: number;
   investedAmount: number;
+  avgBuyPrice: number;
+  currentPrice: number;
   currentValue: number;
-  unitsLabel?: string;
-  apyLabel?: string;
-  returnPercent: number;
+  unrealizedPnl: number;
+  pnlPercent: number;
+  regulated: boolean;
+  lastSyncedAt: string | null;
 }
 
-export interface ReferralSummary {
-  code: string;
-  totalInvited: number;
-  successfulReferrals: number;
-  earnedBonus: number;
-  pendingBonus: number;
-  shareUrl: string;
+export interface HoldingOrder {
+  id: string;
+  asset: string;
+  type: "buy" | "redeem" | string;
+  amount: number;
+  units: number;
+  status: string;
+  createdAt: string;
+}
+
+export interface HoldingsResponse {
+  kycStatus: "pending" | "verified" | "rejected" | string;
+  assets: HoldingAssetOption[];
+  holdings: HoldingItem[];
+  totals: {
+    investedAmount: number;
+    currentValue: number;
+    unrealizedPnl: number;
+  };
+  orders: HoldingOrder[];
+}
+
+// Referrals (referralRoutes.js)
+export interface ReferralEntry {
+  id?: string;
+  name?: string;
+  phone?: string;
+  status?: string;
+  createdAt?: string;
+}
+
+export interface ReferralsResponse {
+  referralCode: string;
+  stats: {
+    totalReferred: number;
+    rewardedCount: number;
+    pendingCount: number;
+    freezesEarned: number;
+  };
+  appliedReferral: {
+    code?: string;
+    status?: string;
+    appliedAt?: string;
+  } | null;
+  referrals: ReferralEntry[];
+}
+
+export interface ApplyReferralResponse extends ReferralsResponse {
+  message: string;
+  rewardedNow: boolean;
 }

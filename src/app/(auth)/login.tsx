@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useCallback, useState } from "react";
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -14,56 +14,93 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import * as Haptics from "expo-haptics";
 import {
   ArrowRight,
+  CheckCircle2,
   Flame,
-  KeyRound,
+  Link2,
+  Mail,
+  Server,
   ShieldCheck,
   Sparkles,
-  Smartphone,
 } from "lucide-react-native";
-import { authApi, ApiError } from "@/lib/api";
+import { ApiError } from "@/lib/api";
+import { DEFAULT_API_BASE_URL, getApiBaseUrl } from "@/lib/config";
 import { useAuth } from "@/context/AuthContext";
-import { THEME, normalizeIndianPhone } from "@/lib/theme";
+import {
+  completeFirebaseEmailLink,
+  isFirebaseConfigured,
+  sendFirebaseEmailLink,
+} from "@/lib/firebase";
+import { GoogleSignInButton } from "@/components/GoogleSignInButton";
+import { THEME } from "@/lib/theme";
 
 export default function LoginScreen() {
   const router = useRouter();
   const { loginWithDemo, loginWithFirebase } = useAuth();
 
-  const [phoneDigits, setPhoneDigits] = useState("");
-  const [sendingOtp, setSendingOtp] = useState(false);
+  const [email, setEmail] = useState("");
+  const [linkSentTo, setLinkSentTo] = useState<string | null>(null);
+  const [pastedLink, setPastedLink] = useState("");
+  const [sendingLink, setSendingLink] = useState(false);
+  const [verifyingLink, setVerifyingLink] = useState(false);
   const [demoLoading, setDemoLoading] = useState(false);
-  const [showFirebaseInput, setShowFirebaseInput] = useState(false);
-  const [firebaseToken, setFirebaseToken] = useState("");
-  const [firebaseLoading, setFirebaseLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const handleSendOtp = async () => {
+  const firebaseReady = isFirebaseConfigured();
+
+  const handleFirebaseIdToken = useCallback(
+    async (firebaseIdToken: string) => {
+      setError(null);
+      await loginWithFirebase(firebaseIdToken);
+      await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      router.replace("/(tabs)");
+    },
+    [loginWithFirebase, router]
+  );
+
+  const handleSendEmailLink = async () => {
     setError(null);
-    const clean = phoneDigits.replace(/\D/g, "");
-    if (clean.length < 10) {
-      setError("Please enter a valid 10-digit Indian mobile number.");
+    if (!firebaseReady) {
+      setError(
+        "Firebase config missing. Add EXPO_PUBLIC_FIREBASE_* values in .env and restart Expo."
+      );
       return;
     }
 
-    const formattedPhone = normalizeIndianPhone(clean);
-    setSendingOtp(true);
+    setSendingLink(true);
     try {
-      const res = await authApi.sendOtp(formattedPhone);
+      await sendFirebaseEmailLink(email);
+      setLinkSentTo(email.trim());
       await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-      router.push({
-        pathname: "/(auth)/otp",
-        params: {
-          phone: formattedPhone,
-          devOtp: res.devOtp ?? "",
-        },
-      });
     } catch (err) {
-      const msg =
-        err instanceof ApiError
-          ? err.message
-          : "Could not send OTP right now. Try Demo Login below.";
-      setError(msg);
+      setError(
+        err instanceof Error ? err.message : "Could not send sign-in link."
+      );
     } finally {
-      setSendingOtp(false);
+      setSendingLink(false);
+    }
+  };
+
+  const handleVerifyPastedLink = async () => {
+    if (!pastedLink.trim()) {
+      setError("Paste the Firebase sign-in link from your email.");
+      return;
+    }
+    setError(null);
+    setVerifyingLink(true);
+    try {
+      const { idToken } = await completeFirebaseEmailLink(
+        pastedLink.trim(),
+        linkSentTo ?? email.trim()
+      );
+      await handleFirebaseIdToken(idToken);
+    } catch (err) {
+      setError(
+        err instanceof ApiError || err instanceof Error
+          ? err.message
+          : "Could not verify email link."
+      );
+    } finally {
+      setVerifyingLink(false);
     }
   };
 
@@ -85,26 +122,7 @@ export default function LoginScreen() {
     }
   };
 
-  const handleFirebaseSignIn = async () => {
-    if (!firebaseToken.trim()) {
-      setError("Paste a Firebase ID token to verify.");
-      return;
-    }
-    setError(null);
-    setFirebaseLoading(true);
-    try {
-      await loginWithFirebase(firebaseToken.trim());
-      router.replace("/(tabs)");
-    } catch (err) {
-      setError(
-        err instanceof ApiError ? err.message : "Firebase verification failed."
-      );
-    } finally {
-      setFirebaseLoading(false);
-    }
-  };
-
-  const busy = sendingOtp || demoLoading || firebaseLoading;
+  const busy = sendingLink || verifyingLink || demoLoading;
 
   return (
     <SafeAreaView className="flex-1 bg-navy" edges={["top", "bottom"]}>
@@ -151,7 +169,7 @@ export default function LoginScreen() {
               <View className="flex-row items-center gap-1.5 rounded-full bg-white/10 px-3 py-1.5">
                 <ShieldCheck size={13} color="#7CE0D8" />
                 <Text className="text-xs font-semibold text-white">
-                  Bank-grade JWT
+                  Firebase Verified
                 </Text>
               </View>
               <View className="flex-row items-center gap-1.5 rounded-full bg-white/10 px-3 py-1.5">
@@ -166,11 +184,20 @@ export default function LoginScreen() {
           {/* Bottom Surface Card */}
           <View className="flex-1 rounded-t-3xl bg-surface px-6 pb-8 pt-7">
             <Text className="text-lg font-extrabold text-navy">
-              Sign in or create account
+              Sign in with Google or Email Link
             </Text>
             <Text className="mt-1 text-xs text-ink-muted">
-              Enter your 10-digit mobile number to receive a one-time password.
+              Passwordless verification powered by Firebase Authentication.
             </Text>
+
+            {!firebaseReady ? (
+              <View className="mt-3 rounded-xl border border-gold/40 bg-gold-soft px-3.5 py-2.5">
+                <Text className="text-[11px] font-medium text-gold-dark">
+                  Firebase `.env` config not loaded yet. Copy `.env.example` to
+                  `.env`, add `EXPO_PUBLIC_FIREBASE_*` keys, and restart Expo.
+                </Text>
+              </View>
+            ) : null}
 
             {error ? (
               <View className="mt-4 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5">
@@ -178,47 +205,102 @@ export default function LoginScreen() {
               </View>
             ) : null}
 
+            {/* 1. Google Sign-In */}
             <View className="mt-5">
+              <GoogleSignInButton
+                disabled={busy}
+                onSuccessIdToken={handleFirebaseIdToken}
+                onError={(msg) => setError(msg)}
+              />
+            </View>
+
+            <View className="my-5 flex-row items-center gap-3">
+              <View className="h-[1px] flex-1 bg-border" />
+              <Text className="text-xs font-semibold uppercase text-ink-muted">
+                Or Email Link
+              </Text>
+              <View className="h-[1px] flex-1 bg-border" />
+            </View>
+
+            {/* 2. Firebase Passwordless Email Link */}
+            <View>
               <Text className="mb-1.5 text-xs font-bold uppercase tracking-wider text-ink-secondary">
-                Mobile Number
+                Email Address
               </Text>
               <View className="flex-row items-center rounded-2xl border border-border bg-white px-4 py-1">
-                <Smartphone size={18} color={THEME.navy} />
-                <Text className="ml-2.5 text-base font-bold text-navy">+91</Text>
-                <View className="mx-3 h-5 w-[1px] bg-border" />
+                <Mail size={18} color={THEME.navy} />
                 <TextInput
-                  value={phoneDigits}
-                  onChangeText={(t) =>
-                    setPhoneDigits(t.replace(/\D/g, "").slice(0, 10))
-                  }
-                  placeholder="98765 43210"
+                  value={email}
+                  onChangeText={setEmail}
+                  placeholder="you@example.com"
                   placeholderTextColor="#94A3B8"
-                  keyboardType="phone-pad"
-                  maxLength={10}
+                  keyboardType="email-address"
+                  autoCapitalize="none"
+                  autoCorrect={false}
                   editable={!busy}
-                  className="flex-1 py-3 text-base font-semibold text-ink"
+                  className="ml-3 flex-1 py-3 text-base font-semibold text-ink"
                 />
               </View>
             </View>
 
             <Pressable
-              onPress={handleSendOtp}
+              onPress={() => void handleSendEmailLink()}
               disabled={busy}
-              className={`mt-4 min-h-[52px] flex-row items-center justify-center gap-2 rounded-2xl bg-teal px-5 py-3.5 active:opacity-90 ${
+              className={`mt-3.5 min-h-[52px] flex-row items-center justify-center gap-2 rounded-2xl bg-teal px-5 py-3.5 active:opacity-90 ${
                 busy ? "opacity-70" : ""
               }`}
             >
-              {sendingOtp ? (
+              {sendingLink ? (
                 <ActivityIndicator color="#FFFFFF" />
               ) : (
                 <>
                   <Text className="text-base font-bold text-white">
-                    Send OTP
+                    {linkSentTo ? "Resend Email Link" : "Send Sign-In Link"}
                   </Text>
                   <ArrowRight size={18} color="#FFFFFF" />
                 </>
               )}
             </Pressable>
+
+            {linkSentTo ? (
+              <View className="mt-4 rounded-2xl border border-teal/30 bg-white p-4">
+                <View className="flex-row items-center gap-2">
+                  <CheckCircle2 size={16} color={THEME.teal} />
+                  <Text className="flex-1 text-xs font-extrabold text-navy">
+                    Link sent to {linkSentTo}
+                  </Text>
+                </View>
+                <Text className="mt-1 text-[11px] text-ink-muted">
+                  Tap the link in your email, or paste the sign-in link URL
+                  below to verify directly inside the app:
+                </Text>
+                <View className="mt-2.5 flex-row items-center gap-2">
+                  <View className="flex-1 flex-row items-center rounded-xl border border-border bg-surface px-3">
+                    <Link2 size={14} color={THEME.muted} />
+                    <TextInput
+                      value={pastedLink}
+                      onChangeText={setPastedLink}
+                      placeholder="https://..."
+                      autoCapitalize="none"
+                      className="ml-2 flex-1 py-2.5 text-xs text-ink"
+                    />
+                  </View>
+                  <Pressable
+                    onPress={() => void handleVerifyPastedLink()}
+                    disabled={verifyingLink}
+                    className="rounded-xl bg-navy px-3.5 py-2.5"
+                  >
+                    {verifyingLink ? (
+                      <ActivityIndicator color="#FFFFFF" size="small" />
+                    ) : (
+                      <Text className="text-xs font-bold text-white">
+                        Verify
+                      </Text>
+                    )}
+                  </Pressable>
+                </View>
+              </View>
+            ) : null}
 
             {/* Divider */}
             <View className="my-5 flex-row items-center gap-3">
@@ -229,9 +311,9 @@ export default function LoginScreen() {
               <View className="h-[1px] flex-1 bg-border" />
             </View>
 
-            {/* Demo Saver Login */}
+            {/* 3. Demo Saver Login */}
             <Pressable
-              onPress={handleDemoLogin}
+              onPress={() => void handleDemoLogin()}
               disabled={busy}
               className={`min-h-[52px] flex-row items-center justify-center gap-2 rounded-2xl border-2 border-navy bg-white px-5 py-3.5 active:opacity-90 ${
                 busy ? "opacity-70" : ""
@@ -253,44 +335,17 @@ export default function LoginScreen() {
               streaks
             </Text>
 
-            {/* Optional Firebase ID Token Sign-in */}
             <Pressable
-              onPress={() => setShowFirebaseInput((prev) => !prev)}
-              className="mt-5 flex-row items-center justify-center gap-1.5 py-2"
+              onPress={() => router.push("/diagnostics")}
+              className="mt-4 flex-row items-center justify-center gap-1.5 py-2"
             >
-              <KeyRound size={14} color={THEME.inkSecondary} />
-              <Text className="text-xs font-semibold text-ink-secondary">
-                {showFirebaseInput
-                  ? "Hide Firebase Token Sign-in"
-                  : "Sign in with Firebase ID Token"}
+              <Server size={13} color={THEME.navy} />
+              <Text className="text-xs font-semibold text-navy">
+                {getApiBaseUrl() === DEFAULT_API_BASE_URL
+                  ? "Backend: Render Live · Switch / Test"
+                  : `Backend: ${getApiBaseUrl()}`}
               </Text>
             </Pressable>
-
-            {showFirebaseInput ? (
-              <View className="mt-2 rounded-2xl border border-border bg-white p-3.5">
-                <TextInput
-                  value={firebaseToken}
-                  onChangeText={setFirebaseToken}
-                  placeholder="Paste Firebase idToken..."
-                  placeholderTextColor="#94A3B8"
-                  autoCapitalize="none"
-                  className="rounded-xl border border-border bg-surface px-3 py-2.5 text-xs text-ink"
-                />
-                <Pressable
-                  onPress={handleFirebaseSignIn}
-                  disabled={busy}
-                  className="mt-2.5 min-h-[44px] items-center justify-center rounded-xl bg-navy py-2.5"
-                >
-                  {firebaseLoading ? (
-                    <ActivityIndicator color="#FFFFFF" size="small" />
-                  ) : (
-                    <Text className="text-xs font-bold text-white">
-                      Verify Firebase Token
-                    </Text>
-                  )}
-                </Pressable>
-              </View>
-            ) : null}
           </View>
         </ScrollView>
       </KeyboardAvoidingView>

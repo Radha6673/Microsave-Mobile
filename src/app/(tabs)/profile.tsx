@@ -16,13 +16,16 @@ import * as Haptics from "expo-haptics";
 import {
   BellRing,
   Check,
+  ChevronRight,
   Globe,
   LogOut,
   ShieldCheck,
+  Terminal,
   User as UserIcon,
 } from "lucide-react-native";
 import { profileApi, ApiError } from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
+import { useTranslation } from "@/hooks/useTranslation";
 import { registerForPushNotificationsAsync } from "@/lib/notifications";
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { THEME } from "@/lib/theme";
@@ -30,6 +33,7 @@ import { THEME } from "@/lib/theme";
 export default function ProfileScreen() {
   const router = useRouter();
   const { user, setUserLocal, logout } = useAuth();
+  const { t } = useTranslation();
 
   const [nameDraft, setNameDraft] = useState<string | null>(null);
   const [languageDraft, setLanguageDraft] = useState<"en" | "hi" | null>(null);
@@ -83,17 +87,7 @@ export default function ProfileScreen() {
 
   const handleEnablePush = async () => {
     const result = await registerForPushNotificationsAsync();
-    if (result.status === "registered") {
-      setPushStatusMsg("Push notifications enabled and synced.");
-    } else if (result.status === "backend_pending") {
-      setPushStatusMsg(
-        "Device token ready; backend /push/register syncs on next release."
-      );
-    } else if (result.status === "permission_denied") {
-      setPushStatusMsg("Permission denied in device settings.");
-    } else {
-      setPushStatusMsg("Push tokens require a physical iOS/Android device.");
-    }
+    setPushStatusMsg(result.message);
   };
 
   const handleLogout = () => {
@@ -113,8 +107,8 @@ export default function ProfileScreen() {
   return (
     <SafeAreaView className="flex-1 bg-surface" edges={["top"]}>
       <ScreenHeader
-        title="Profile & Settings"
-        subtitle="Account & daily nudges"
+        title={t("profileTitle")}
+        subtitle={t("profileSubtitle")}
       />
 
       <ScrollView
@@ -152,10 +146,10 @@ export default function ProfileScreen() {
         {/* Edit Profile */}
         <View className="mt-5 rounded-2xl border border-border bg-white p-4">
           <Text className="text-sm font-extrabold text-navy">
-            Personal Details
+            {t("personalDetails")}
           </Text>
           <Text className="mt-3 text-xs font-bold uppercase tracking-wider text-ink-secondary">
-            Display Name
+            {t("displayName")}
           </Text>
           <TextInput
             value={name}
@@ -168,7 +162,9 @@ export default function ProfileScreen() {
           <View className="mt-4 flex-row items-center justify-between">
             <View className="flex-row items-center gap-2">
               <Globe size={16} color={THEME.navy} />
-              <Text className="text-sm font-bold text-navy">App Language</Text>
+              <Text className="text-sm font-bold text-navy">
+                {t("appLanguage")}
+              </Text>
             </View>
             <View className="flex-row gap-2">
               {(
@@ -179,7 +175,12 @@ export default function ProfileScreen() {
               ).map((lang) => (
                 <Pressable
                   key={lang.code}
-                  onPress={() => setLanguageDraft(lang.code)}
+                  onPress={() => {
+                    setLanguageDraft(lang.code);
+                    if (user) {
+                      setUserLocal({ ...user, language: lang.code });
+                    }
+                  }}
                   className={`rounded-xl px-3 py-1.5 ${
                     language === lang.code
                       ? "bg-navy"
@@ -206,10 +207,10 @@ export default function ProfileScreen() {
           <View className="flex-row items-center justify-between">
             <View className="flex-1 pr-3">
               <Text className="text-sm font-extrabold text-navy">
-                Daily Savings Reminder
+                {t("dailyReminder")}
               </Text>
               <Text className="text-xs text-ink-muted">
-                Gentle nudge to protect your daily streak
+                {t("dailyReminderSub")}
               </Text>
             </View>
             <Switch
@@ -221,7 +222,7 @@ export default function ProfileScreen() {
           </View>
 
           <Text className="mt-4 text-xs font-bold uppercase tracking-wider text-ink-secondary">
-            Preferred Reminder Time
+            {t("reminderTimeLabel")}
           </Text>
           <View className="mt-2 flex-row gap-2">
             {["09:00", "13:00", "20:00", "21:30"].map((slot) => (
@@ -255,7 +256,7 @@ export default function ProfileScreen() {
             <ActivityIndicator color="#FFFFFF" />
           ) : (
             <Text className="text-sm font-bold text-white">
-              Save Preferences
+              {t("savePreferences")}
             </Text>
           )}
         </Pressable>
@@ -288,13 +289,34 @@ export default function ProfileScreen() {
           ) : null}
         </View>
 
+        {/* UPI & Push Testing Lab */}
+        <Pressable
+          onPress={() => router.push("/diagnostics")}
+          className="mt-4 flex-row items-center justify-between rounded-2xl border border-navy/20 bg-white p-4 active:opacity-90"
+        >
+          <View className="flex-row flex-1 items-center gap-2.5 pr-2">
+            <View className="h-10 w-10 items-center justify-center rounded-xl bg-surface">
+              <Terminal size={18} color={THEME.navy} />
+            </View>
+            <View className="flex-1">
+              <Text className="text-sm font-extrabold text-navy">
+                UPI & Push Testing Lab
+              </Text>
+              <Text className="text-xs text-ink-muted">
+                Test UPI app deep links, local alerts & ExpoPushToken
+              </Text>
+            </View>
+          </View>
+          <ChevronRight size={18} color={THEME.navy} />
+        </Pressable>
+
         {/* Logout */}
         <Pressable
           onPress={handleLogout}
           className="mt-6 min-h-[50px] flex-row items-center justify-center gap-2 rounded-2xl border border-red-200 bg-white py-3.5 active:opacity-85"
         >
           <LogOut size={17} color={THEME.danger} />
-          <Text className="text-sm font-bold text-red-600">Sign Out</Text>
+          <Text className="text-sm font-bold text-red-600">{t("signOut")}</Text>
         </Pressable>
       </ScrollView>
     </SafeAreaView>

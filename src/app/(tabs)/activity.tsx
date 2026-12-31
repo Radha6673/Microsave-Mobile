@@ -11,11 +11,13 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useQuery } from "@tanstack/react-query";
 import { Award, CheckCircle2, History, Lock } from "lucide-react-native";
 import { dashboardApi, savingsApi } from "@/lib/api";
+import { useTranslation } from "@/hooks/useTranslation";
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { TransactionRow } from "@/components/TransactionRow";
 import { THEME, formatShortDate } from "@/lib/theme";
 
 export default function ActivityScreen() {
+  const { t } = useTranslation();
   const [section, setSection] = useState<"transactions" | "milestones">(
     "transactions"
   );
@@ -45,8 +47,8 @@ export default function ActivityScreen() {
   return (
     <SafeAreaView className="flex-1 bg-surface" edges={["top"]}>
       <ScreenHeader
-        title="Activity & Badges"
-        subtitle="Ledger history and unlocked milestones"
+        title={t("activityTitle")}
+        subtitle={t("activitySubtitle")}
       />
 
       {/* Top Segmented Switch */}
@@ -66,7 +68,7 @@ export default function ActivityScreen() {
               section === "transactions" ? "text-white" : "text-ink-secondary"
             }`}
           >
-            Transactions
+            {t("transactions")}
           </Text>
         </Pressable>
 
@@ -85,7 +87,7 @@ export default function ActivityScreen() {
               section === "milestones" ? "text-white" : "text-ink-secondary"
             }`}
           >
-            Milestones ({achievedCount}/{milestones.length})
+            {t("milestones")} ({achievedCount}/{milestones.length})
           </Text>
         </Pressable>
       </View>

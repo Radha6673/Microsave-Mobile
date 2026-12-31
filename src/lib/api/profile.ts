@@ -1,5 +1,6 @@
 import { apiRequest } from "@/lib/api/client";
 import type {
+  AppNotification,
   NotificationsResponse,
   UpdateMePayload,
   User,
@@ -22,15 +23,28 @@ export const profileApi = {
   },
 
   markNotificationRead(notificationId: string) {
-    return apiRequest<{ ok?: boolean }>(`/notifications/${notificationId}/read`, {
-      method: "PATCH",
+    return apiRequest<{ notification: AppNotification }>(
+      `/notifications/${notificationId}/read`,
+      {
+        method: "PATCH",
+      }
+    );
+  },
+
+  markAllNotificationsRead() {
+    return apiRequest<{ message: string }>("/notifications/read-all", {
+      method: "POST",
+      body: {},
     });
   },
 
-  registerPushToken(token: string, platform: string) {
-    return apiRequest<{ registered?: boolean }>("/push/register", {
-      method: "POST",
-      body: { token, platform },
-    });
+  registerPushToken(token: string, platform?: "web" | "android" | "ios") {
+    return apiRequest<{ registered: boolean; registeredDevices: number }>(
+      "/push/register",
+      {
+        method: "POST",
+        body: { token, platform },
+      }
+    );
   },
 };

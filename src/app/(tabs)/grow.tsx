@@ -12,6 +12,7 @@ import {
   Sparkles,
 } from "lucide-react-native";
 import { ScreenHeader } from "@/components/ScreenHeader";
+import { useTranslation } from "@/hooks/useTranslation";
 import { THEME } from "@/lib/theme";
 
 const GROW_MODULES = [
@@ -55,12 +56,13 @@ const GROW_MODULES = [
 
 export default function GrowHubScreen() {
   const router = useRouter();
+  const { t } = useTranslation();
 
   return (
     <SafeAreaView className="flex-1 bg-surface" edges={["top"]}>
       <ScreenHeader
-        title="Grow & Automate"
-        subtitle="Build wealth effortlessly on autopilot"
+        title={t("growTitle")}
+        subtitle={t("growSubtitle")}
       />
 
       <ScrollView

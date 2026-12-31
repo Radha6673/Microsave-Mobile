@@ -13,16 +13,22 @@ export const goalsApi = {
     });
   },
 
-  update(goalId: string, payload: Partial<CreateGoalPayload> & { status?: string }) {
+  update(
+    goalId: string,
+    payload: Partial<CreateGoalPayload> & {
+      status?: "active" | "paused" | "archived";
+    }
+  ) {
     return apiRequest<{ goal: Goal }>(`/goals/${goalId}`, {
       method: "PATCH",
       body: payload,
     });
   },
 
-  remove(goalId: string) {
-    return apiRequest<{ deleted?: boolean }>(`/goals/${goalId}`, {
-      method: "DELETE",
+  archive(goalId: string) {
+    return apiRequest<{ goal: Goal }>(`/goals/${goalId}`, {
+      method: "PATCH",
+      body: { status: "archived" },
     });
   },
 };
