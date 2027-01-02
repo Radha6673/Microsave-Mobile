@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import {
   ActivityIndicator,
+  Platform,
   Pressable,
   ScrollView,
   Text,
@@ -18,18 +19,20 @@ import {
   Wallet,
   X,
 } from "lucide-react-native";
-import {
-  goalsApi,
-  paymentsApi,
-  savingsApi,
-  ApiError,
-} from "@/lib/api";
+import { goalsApi, paymentsApi, savingsApi, ApiError } from "@/lib/api";
+import { useAuth } from "@/context/AuthContext";
 import {
   UPI_APP_OPTIONS,
   buildUpiUrl,
   launchUpiIntent,
   type UpiAppId,
 } from "@/lib/upi";
+import {
+  openRazorpayWebCheckout,
+  type RazorpayCheckoutInput,
+  type RazorpayPaymentSuccess,
+} from "@/lib/razorpay";
+import { RazorpayCheckoutModal } from "@/components/RazorpayCheckoutModal";
 import { useTranslation } from "@/hooks/useTranslation";
 import { THEME, formatINR } from "@/lib/theme";
 
@@ -38,6 +41,7 @@ const AMOUNT_PRESETS = [10, 20, 50, 100, 500] as const;
 export default function SaveModalScreen() {
   const router = useRouter();
   const queryClient = useQueryClient();
+  const { user } = useAuth();
   const { t } = useTranslation();
   const params = useLocalSearchParams<{ mode?: string; goalId?: string }>();
 
@@ -51,6 +55,9 @@ export default function SaveModalScreen() {
   const [paymentRail, setPaymentRail] = useState<"instant" | "upi">("instant");
   const [upiAppId, setUpiAppId] = useState<UpiAppId>("any");
   const [upiNote, setUpiNote] = useState<string | null>(null);
+  const [razorpayInput, setRazorpayInput] =
+    useState<RazorpayCheckoutInput | null>(null);
+  const [verifyingRazorpay, setVerifyingRazorpay] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
@@ -59,18 +66,47 @@ export default function SaveModalScreen() {
     queryFn: () => goalsApi.list(),
   });
 
+  const paymentConfigQuery = useQuery({
+    queryKey: ["payments-config"],
+    queryFn: () => paymentsApi.getConfig(),
+  });
+
+  const isRazorpay = paymentConfigQuery.data?.provider === "razorpay";
+
+  const invalidateSavingsQueries = async () => {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ["dashboard"] }),
+      queryClient.invalidateQueries({ queryKey: ["goals"] }),
+      queryClient.invalidateQueries({ queryKey: ["savings-history"] }),
+      queryClient.invalidateQueries({ queryKey: ["milestones"] }),
+    ]);
+  };
+
+  const completeDepositCelebration = async (amount: number) => {
+    await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    setSuccessMsg(
+      `${formatINR(amount)} saved! Your streak & goals are updated.`
+    );
+    await invalidateSavingsQueries();
+  };
+
   const actionMutation = useMutation({
-    mutationFn: async () => {
+    mutationFn: async (): Promise<{
+      completed: boolean;
+      amount: number;
+      isWithdraw?: boolean;
+    }> => {
       const amount = Number(amountText);
       if (!Number.isFinite(amount) || amount < 1) {
         throw new Error("Enter a valid amount of at least ₹1.");
       }
 
       if (mode === "withdraw") {
-        return savingsApi.withdraw({
+        await savingsApi.withdraw({
           amount,
           goalId: selectedGoalId,
         });
+        return { completed: true, amount, isWithdraw: true };
       }
 
       if (paymentRail === "upi") {
@@ -78,6 +114,35 @@ export default function SaveModalScreen() {
           amount,
           selectedGoalId
         );
+
+        if (order.provider === "razorpay" && order.keyId) {
+          const checkoutCfg: RazorpayCheckoutInput = {
+            keyId: order.keyId,
+            orderId: order.orderId,
+            amount: order.amount,
+            currency: order.currency,
+            description: "MicroSave Savings Deposit",
+            prefill: {
+              name: user?.name ?? undefined,
+              email: user?.email ?? undefined,
+              contact: user?.phone ?? undefined,
+            },
+          };
+
+          if (Platform.OS === "web") {
+            const rzpRes = await openRazorpayWebCheckout(checkoutCfg);
+            await paymentsApi.verifyUpiOrder({
+              orderId: rzpRes.orderId,
+              paymentId: rzpRes.paymentId,
+              signature: rzpRes.signature,
+            });
+            return { completed: true, amount };
+          }
+
+          setRazorpayInput(checkoutCfg);
+          return { completed: false, amount };
+        }
+
         const intentUrl =
           upiAppId === "any" && order.upiIntentUrl
             ? order.upiIntentUrl
@@ -91,29 +156,30 @@ export default function SaveModalScreen() {
         if (!launchRes.launched && launchRes.reason) {
           setUpiNote(launchRes.reason);
         }
-        return paymentsApi.verifyUpiOrder({ orderId: order.orderId });
+        await paymentsApi.verifyUpiOrder({ orderId: order.orderId });
+        return { completed: true, amount };
       }
 
-      return savingsApi.deposit({
+      await savingsApi.deposit({
         amount,
         goalId: selectedGoalId,
         source: "quick_save",
       });
+      return { completed: true, amount };
     },
-    onSuccess: async () => {
-      const amount = Number(amountText);
-      await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      setSuccessMsg(
-        mode === "withdraw"
-          ? `Withdrawal request of ${formatINR(amount)} submitted.`
-          : `${formatINR(amount)} saved! Your streak & goals are updated.`
-      );
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ["dashboard"] }),
-        queryClient.invalidateQueries({ queryKey: ["goals"] }),
-        queryClient.invalidateQueries({ queryKey: ["savings-history"] }),
-        queryClient.invalidateQueries({ queryKey: ["milestones"] }),
-      ]);
+    onSuccess: async (res) => {
+      if (!res.completed) return;
+      if (res.isWithdraw) {
+        await Haptics.notificationAsync(
+          Haptics.NotificationFeedbackType.Success
+        );
+        setSuccessMsg(
+          `Withdrawal request of ${formatINR(res.amount)} submitted.`
+        );
+        await invalidateSavingsQueries();
+        return;
+      }
+      await completeDepositCelebration(res.amount);
     },
     onError: (err) => {
       setError(
@@ -124,7 +190,31 @@ export default function SaveModalScreen() {
     },
   });
 
+  const handleNativeRazorpaySuccess = async (rzpRes: RazorpayPaymentSuccess) => {
+    const amount = razorpayInput?.amount ?? (Number(amountText) || 0);
+    setRazorpayInput(null);
+    setVerifyingRazorpay(true);
+    setError(null);
+    try {
+      await paymentsApi.verifyUpiOrder({
+        orderId: rzpRes.orderId,
+        paymentId: rzpRes.paymentId,
+        signature: rzpRes.signature,
+      });
+      await completeDepositCelebration(amount);
+    } catch (err) {
+      setError(
+        err instanceof ApiError || err instanceof Error
+          ? err.message
+          : "Payment verification failed."
+      );
+    } finally {
+      setVerifyingRazorpay(false);
+    }
+  };
+
   const goals = goalsQuery.data?.goals ?? [];
+  const busy = actionMutation.isPending || verifyingRazorpay;
 
   return (
     <SafeAreaView className="flex-1 bg-surface" edges={["top", "bottom"]}>
@@ -222,7 +312,7 @@ export default function SaveModalScreen() {
                 <Text className="text-3xl font-extrabold text-navy">₹</Text>
                 <TextInput
                   value={amountText}
-                  onChangeText={(t) => setAmountText(t.replace(/\D/g, ""))}
+                  onChangeText={(val) => setAmountText(val.replace(/\D/g, ""))}
                   keyboardType="number-pad"
                   placeholder="50"
                   placeholderTextColor="#94A3B8"
@@ -354,16 +444,16 @@ export default function SaveModalScreen() {
                     />
                     <View className="flex-1">
                       <Text className="text-xs font-extrabold text-navy">
-                        UPI App
+                        {isRazorpay ? "Razorpay / UPI" : "UPI App"}
                       </Text>
                       <Text className="text-[11px] text-ink-muted">
-                        GPay / PhonePe
+                        {isRazorpay ? "UPI · Cards · NB" : "GPay / PhonePe"}
                       </Text>
                     </View>
                   </Pressable>
                 </View>
 
-                {paymentRail === "upi" ? (
+                {paymentRail === "upi" && !isRazorpay ? (
                   <View className="mt-3">
                     <ScrollView
                       horizontal
@@ -408,19 +498,21 @@ export default function SaveModalScreen() {
                 setError(null);
                 actionMutation.mutate();
               }}
-              disabled={actionMutation.isPending}
+              disabled={busy}
               className={`mt-7 min-h-[54px] flex-row items-center justify-center gap-2 rounded-2xl py-4 active:opacity-90 ${
                 mode === "deposit" ? "bg-teal" : "bg-navy"
               }`}
             >
-              {actionMutation.isPending ? (
+              {busy ? (
                 <ActivityIndicator color="#FFFFFF" />
               ) : (
                 <>
                   <Sparkles size={18} color="#FFFFFF" />
                   <Text className="text-base font-bold text-white">
                     {mode === "deposit"
-                      ? `Save ${formatINR(Number(amountText) || 0)}`
+                      ? paymentRail === "upi" && isRazorpay
+                        ? `Pay ${formatINR(Number(amountText) || 0)} via Razorpay`
+                        : `Save ${formatINR(Number(amountText) || 0)}`
                       : `Withdraw ${formatINR(Number(amountText) || 0)}`}
                   </Text>
                 </>
@@ -429,6 +521,18 @@ export default function SaveModalScreen() {
           </>
         )}
       </ScrollView>
+
+      <RazorpayCheckoutModal
+        visible={Boolean(razorpayInput)}
+        checkoutInput={razorpayInput}
+        onSuccess={(res) => {
+          void handleNativeRazorpaySuccess(res);
+        }}
+        onCancel={(reason) => {
+          setRazorpayInput(null);
+          if (reason) setError(reason);
+        }}
+      />
     </SafeAreaView>
   );
 }

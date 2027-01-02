@@ -28,12 +28,19 @@ import {
   XCircle,
 } from "lucide-react-native";
 import { apiRequest, paymentsApi } from "@/lib/api";
+import { useAuth } from "@/context/AuthContext";
 import {
   DEFAULT_API_BASE_URL,
   getApiBaseUrl,
   setApiBaseUrl,
 } from "@/lib/config";
 import { tokenStorage } from "@/lib/storage";
+import {
+  openRazorpayWebCheckout,
+  type RazorpayCheckoutInput,
+  type RazorpayPaymentSuccess,
+} from "@/lib/razorpay";
+import { RazorpayCheckoutModal } from "@/components/RazorpayCheckoutModal";
 import {
   getPushDiagnosticSnapshot,
   registerForPushNotificationsAsync,
@@ -73,6 +80,7 @@ interface EndpointProbeResult {
 
 export default function DiagnosticsScreen() {
   const queryClient = useQueryClient();
+  const { user } = useAuth();
 
   // Backend Switcher & Health Probe State
   const [apiInput, setApiInput] = useState(getApiBaseUrl());
@@ -81,12 +89,14 @@ export default function DiagnosticsScreen() {
   const [probing, setProbing] = useState(false);
   const [probeResults, setProbeResults] = useState<EndpointProbeResult[]>([]);
 
-  // UPI Test State
+  // UPI & Razorpay Test State
   const [vpa, setVpa] = useState("microsave@okaxis");
   const [testAmount, setTestAmount] = useState("1");
   const [upiStatus, setUpiStatus] = useState<string | null>(null);
   const [lastUpiUrl, setLastUpiUrl] = useState<string | null>(null);
   const [upiBusy, setUpiBusy] = useState(false);
+  const [razorpayInput, setRazorpayInput] =
+    useState<RazorpayCheckoutInput | null>(null);
 
   // Push Test State
   const [pushResult, setPushResult] = useState<PushRegistrationResult | null>(
@@ -202,6 +212,80 @@ export default function DiagnosticsScreen() {
     } catch (err) {
       setUpiStatus(
         err instanceof Error ? err.message : "UPI test failed unexpectedly."
+      );
+    } finally {
+      setUpiBusy(false);
+    }
+  };
+
+  const handleTestRazorpay = async () => {
+    setUpiBusy(true);
+    setUpiStatus(null);
+    setLastUpiUrl(null);
+    try {
+      const amt = Math.max(1, Number(testAmount) || 1);
+      const { order } = await paymentsApi.createUpiOrder(amt);
+      if (order.provider !== "razorpay" || !order.keyId) {
+        setUpiStatus(
+          `Backend provider is '${order.provider}' (not razorpay).`
+        );
+        return;
+      }
+
+      const cfg: RazorpayCheckoutInput = {
+        keyId: order.keyId,
+        orderId: order.orderId,
+        amount: order.amount,
+        currency: order.currency,
+        description: "MicroSave Razorpay Diagnostic Test",
+        prefill: {
+          name: user?.name ?? undefined,
+          email: user?.email ?? undefined,
+          contact: user?.phone ?? undefined,
+        },
+      };
+
+      if (Platform.OS === "web") {
+        const res = await openRazorpayWebCheckout(cfg);
+        const verified = await paymentsApi.verifyUpiOrder({
+          orderId: res.orderId,
+          paymentId: res.paymentId,
+          signature: res.signature,
+        });
+        setUpiStatus(
+          `Razorpay verified! Total saved: ₹${verified.totalSaved} (paymentId: ${res.paymentId}).`
+        );
+        await queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+        return;
+      }
+
+      setRazorpayInput(cfg);
+    } catch (err) {
+      setUpiStatus(
+        err instanceof Error ? err.message : "Razorpay checkout test failed."
+      );
+    } finally {
+      setUpiBusy(false);
+    }
+  };
+
+  const handleNativeRazorpaySuccess = async (res: RazorpayPaymentSuccess) => {
+    setRazorpayInput(null);
+    setUpiBusy(true);
+    try {
+      const verified = await paymentsApi.verifyUpiOrder({
+        orderId: res.orderId,
+        paymentId: res.paymentId,
+        signature: res.signature,
+      });
+      await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      setUpiStatus(
+        `Razorpay verified! Total saved: ₹${verified.totalSaved} (paymentId: ${res.paymentId}).`
+      );
+      await queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+    } catch (err) {
+      setUpiStatus(
+        err instanceof Error ? err.message : "Razorpay verification failed."
       );
     } finally {
       setUpiBusy(false);
@@ -490,6 +574,16 @@ export default function DiagnosticsScreen() {
           </View>
 
           <View className="mt-3 flex-row flex-wrap gap-2">
+            <Pressable
+              disabled={upiBusy}
+              onPress={() => void handleTestRazorpay()}
+              className="min-h-[42px] flex-row items-center gap-1.5 rounded-xl bg-navy px-3.5 py-2.5 active:opacity-85"
+            >
+              <ExternalLink size={13} color="#FFFFFF" />
+              <Text className="text-xs font-bold text-white">
+                Test Razorpay Checkout
+              </Text>
+            </Pressable>
             {UPI_APP_OPTIONS.slice(0, 4).map((opt) => (
               <Pressable
                 key={opt.id}
@@ -598,6 +692,18 @@ export default function DiagnosticsScreen() {
           ) : null}
         </View>
       </ScrollView>
+
+      <RazorpayCheckoutModal
+        visible={Boolean(razorpayInput)}
+        checkoutInput={razorpayInput}
+        onSuccess={(res) => {
+          void handleNativeRazorpaySuccess(res);
+        }}
+        onCancel={(reason) => {
+          setRazorpayInput(null);
+          if (reason) setUpiStatus(reason);
+        }}
+      />
     </SafeAreaView>
   );
 }
